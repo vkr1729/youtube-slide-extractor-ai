@@ -1,6 +1,13 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/youtube_slide_extractor"]
+
 [project]
 name = "youtube-slide-extractor"
-version = "0.1.0"
+version = "0.2.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -11,4 +18,10 @@ dependencies = [
     "pypdf>=6.14.2",
     "pytesseract>=0.3.13",
     "yt-dlp>=2026.6.9",
+    "mediapipe>=0.10.18",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
 ]
