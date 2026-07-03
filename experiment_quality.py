@@ -1,7 +1,6 @@
 # experiment_quality.py
 import cv2
 import numpy as np
-from PIL import Image
 import os
 
 def fast_enhance(img_np):
@@ -19,7 +18,10 @@ def fast_enhance(img_np):
 
 def heavy_enhance(img_np):
     sr = cv2.dnn_superres.DnnSuperResImpl_create()
-    sr.readModel("models/FSRCNN_x2.pb")
+    model_path = "models/FSRCNN_x2.pb"
+    if not os.path.exists(model_path):
+        raise FileNotFoundError(f"Model file not found at {model_path}. Please ensure it exists.")
+    sr.readModel(model_path)
     sr.setModel("fsrcnn", 2)
     # OpenCV expects BGR for DNN models
     bgr = cv2.cvtColor(img_np, cv2.COLOR_RGB2BGR)
@@ -28,4 +30,19 @@ def heavy_enhance(img_np):
     return rgb
 
 if __name__ == "__main__":
+    print("Running tests...")
+    dummy_img = np.zeros((100, 100, 3), dtype=np.uint8)
+    
+    try:
+        fast_out = fast_enhance(dummy_img)
+        print("fast_enhance ran successfully. Output shape:", fast_out.shape)
+    except Exception as e:
+        print("fast_enhance failed:", e)
+
+    try:
+        heavy_out = heavy_enhance(dummy_img)
+        print("heavy_enhance ran successfully. Output shape:", heavy_out.shape)
+    except Exception as e:
+        print("heavy_enhance failed:", e)
+        
     print("Quality experiment ready.")
