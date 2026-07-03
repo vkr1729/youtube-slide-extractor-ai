@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+env/
+
+# Outputs
+outputs/
+temp_processing/
+
+# OS
+.DS_Store
+
+# Additional ignores
+*.mp4
+*.jpg
+*.png
+temp_debug_*/
+.agents/
+test_*/
