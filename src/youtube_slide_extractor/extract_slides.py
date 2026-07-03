@@ -98,8 +98,33 @@ def apply_mask(img_pil, mask_np):
         return img_pil
 
     img_np = np.array(img_pil)
-    inpainted = cv2.inpaint(img_np, mask_np, inpaintRadius=3, flags=cv2.INPAINT_NS)
-    return Image.fromarray(inpainted)
+    
+    y_indices, x_indices = np.where(mask_np > 0)
+    if len(y_indices) == 0:
+        return img_pil
+        
+    y_min, y_max = y_indices.min(), y_indices.max()
+    x_min, x_max = x_indices.min(), x_indices.max()
+    
+    pad = 10
+    h, w = img_np.shape[:2]
+    y_min_pad = max(0, y_min - pad)
+    y_max_pad = min(h, y_max + pad)
+    x_min_pad = max(0, x_min - pad)
+    x_max_pad = min(w, x_max + pad)
+    
+    roi = img_np[y_min_pad:y_max_pad, x_min_pad:x_max_pad]
+    roi_mask = mask_np[y_min_pad:y_max_pad, x_min_pad:x_max_pad]
+    
+    border_pixels = roi[roi_mask == 0]
+    
+    if len(border_pixels) > 0:
+        bg_color = np.median(border_pixels, axis=0).astype(np.uint8)
+    else:
+        bg_color = np.array([255, 255, 255], dtype=np.uint8)
+        
+    img_np[mask_np > 0] = bg_color
+    return Image.fromarray(img_np)
 
 
 def extract_slides(
