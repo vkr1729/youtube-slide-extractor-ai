@@ -22,3 +22,6 @@ temp_processing_*/
 ab_outputs_*/
 verify_inspect*/
 .pytest_cache/
+.env
+evaluate.py
+README.md.bak

@@ -23,12 +23,19 @@ def enhance_slide(
         if _sr_model is None:
             _sr_model = cv2.dnn_superres.DnnSuperResImpl_create()
             model_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../models/FSRCNN_x2.pb"))
-            _sr_model.readModel(model_path)
-            _sr_model.setModel("fsrcnn", 2)
-        bgr = cv2.cvtColor(img_np, cv2.COLOR_RGB2BGR)
-        upscaled = _sr_model.upsample(bgr)
-        enhanced = cv2.cvtColor(upscaled, cv2.COLOR_BGR2RGB)
-        return Image.fromarray(enhanced)
+            try:
+                _sr_model.readModel(model_path)
+                _sr_model.setModel("fsrcnn", 2)
+            except Exception as e:
+                print(f"Warning: Failed to load super-resolution model: {e}. Falling back to 'fast' mode.")
+                _sr_model = None
+                mode = "fast"
+        
+        if mode == "heavy":
+            bgr = cv2.cvtColor(img_np, cv2.COLOR_RGB2BGR)
+            upscaled = _sr_model.upsample(bgr)
+            enhanced = cv2.cvtColor(upscaled, cv2.COLOR_BGR2RGB)
+            return Image.fromarray(enhanced)
         
     # Fast mode
     denoised = cv2.fastNlMeansDenoisingColored(img_np, None, 10, 10, 7, 21)
