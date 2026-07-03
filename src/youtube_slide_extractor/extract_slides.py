@@ -15,6 +15,7 @@ import numpy as np
 import pytesseract
 from PIL import Image, ImageChops, ImageStat
 from pypdf import PdfWriter
+from skimage.metrics import structural_similarity as ssim
 
 from .detectors import (
     dnn_face_webcam,
@@ -81,21 +82,29 @@ def get_playlist_entries(url):
     return entries
 
 
-def image_diff_rmse(img1, img2):
-    if img1.size != img2.size:
-        img2 = img2.resize(img1.size)
+def dhash(image, hash_size=8):
+    resized = cv2.resize(image, (hash_size + 1, hash_size), interpolation=cv2.INTER_AREA)
+    gray = cv2.cvtColor(resized, cv2.COLOR_RGB2GRAY)
+    diff = gray[:, 1:] > gray[:, :-1]
+    return sum([2 ** i for (i, v) in enumerate(diff.flatten()) if v])
 
-    w, h = img1.size
+
+def is_new_slide(img1_pil, img2_pil, mode="fast"):
+    w, h = img1_pil.size
     crop_box = (0, 0, w, int(h * 0.88))
-    img1_cropped = img1.crop(crop_box)
-    img2_cropped = img2.crop(crop_box)
-
-    diff = ImageChops.difference(img1_cropped, img2_cropped)
-    stat = ImageStat.Stat(diff)
-    sum_of_squares = sum(s for s in stat.sum2)
-    return math.sqrt(
-        sum_of_squares / (img1_cropped.size[0] * img1_cropped.size[1] * len(stat.sum2))
-    )
+    img1 = np.array(img1_pil.crop(crop_box))
+    img2 = np.array(img2_pil.crop(crop_box))
+    
+    if mode == "heavy":
+        gray1 = cv2.cvtColor(img1, cv2.COLOR_RGB2GRAY)
+        gray2 = cv2.cvtColor(img2, cv2.COLOR_RGB2GRAY)
+        score, _ = ssim(gray1, gray2, full=True)
+        return score < 0.95  # threshold for new slide
+    else:
+        h1 = dhash(img1)
+        h2 = dhash(img2)
+        dist = bin(h1 ^ h2).count('1')
+        return dist > 10  # threshold for new slide
 
 
 def get_video_bg_color(frame_files, mask_np):
@@ -217,6 +226,8 @@ def extract_slides(
     bottom_strategy="none",
     enhance=False,
     temp_dir="temp_processing",
+    dedup_mode="fast",
+    quality_mode="fast",
 ):
     if os.path.exists(temp_dir):
         shutil.rmtree(temp_dir)
@@ -292,15 +303,14 @@ def extract_slides(
                 unique_images.append(img)
                 prev_img = img
             else:
-                rmse = image_diff_rmse(prev_img, img)
-                if rmse > 10.0:
+                if is_new_slide(prev_img, img, mode=dedup_mode):
                     unique_images.append(img)
                     prev_img = img
 
     print(f"Running OCR and creating PDF: {os.path.basename(output_pdf_path)} with {len(unique_images)} slides...")
     if unique_images:
         if enhance:
-            unique_images = [enhance_slide(img) for img in unique_images]
+            unique_images = [enhance_slide(img, mode=quality_mode) for img in unique_images]
 
         pdf_writer = PdfWriter()
         for idx, img in enumerate(unique_images):
@@ -351,11 +361,15 @@ def main():
     parser.add_argument("--best", action="store_true", help="Apply the best verified configuration: ensemble webcam + temporal bottom + enhancement")
     parser.add_argument("--mask-bottom-bar", action="store_true", help="Enable bottom bar masking with the temporal strategy")
     parser.add_argument("--mask-webcam", action="store_true", help="Enable webcam masking with the ensemble strategy")
+    parser.add_argument("--quality-mode", choices=["fast", "heavy"], default="fast", help="Quality mode for enhancement (default: fast)")
+    parser.add_argument("--dedup-mode", choices=["fast", "heavy"], default="fast", help="Deduplication mode (default: fast)")
     args = parser.parse_args()
 
     webcam_strategy = args.webcam_strategy
     bottom_strategy = args.bottom_strategy
     enhance = args.enhance
+    quality_mode = args.quality_mode
+    dedup_mode = args.dedup_mode
 
     if args.speed:
         webcam_strategy = "frequency"
@@ -394,6 +408,8 @@ def main():
                 bottom_strategy=bottom_strategy,
                 enhance=enhance,
                 temp_dir=unique_temp,
+                dedup_mode=dedup_mode,
+                quality_mode=quality_mode,
             )
             pdf_files.append(extracted_path)
         except Exception as e:

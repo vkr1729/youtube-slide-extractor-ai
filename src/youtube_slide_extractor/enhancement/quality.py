@@ -2,17 +2,32 @@ import cv2
 import numpy as np
 from PIL import Image
 
+# Global instance to avoid reloading model per frame
+_sr_model = None
 
 def enhance_slide(
     img: Image.Image,
+    mode: str = "fast",
     clip_limit: float = 2.0,
     tile_size: int = 8,
     sharpen_amount: float = 1.0,
 ) -> Image.Image:
-    """Enhance slide for OCR and sharing: CLAHE + mild unsharp mask."""
-    np_img = np.array(img)
-
-    lab = cv2.cvtColor(np_img, cv2.COLOR_RGB2LAB)
+    global _sr_model
+    img_np = np.array(img)
+    
+    if mode == "heavy":
+        if _sr_model is None:
+            _sr_model = cv2.dnn_superres.DnnSuperResImpl_create()
+            _sr_model.readModel("models/FSRCNN_x2.pb")
+            _sr_model.setModel("fsrcnn", 2)
+        bgr = cv2.cvtColor(img_np, cv2.COLOR_RGB2BGR)
+        upscaled = _sr_model.upsample(bgr)
+        enhanced = cv2.cvtColor(upscaled, cv2.COLOR_BGR2RGB)
+        return Image.fromarray(enhanced)
+        
+    # Fast mode
+    denoised = cv2.fastNlMeansDenoisingColored(img_np, None, 10, 10, 7, 21)
+    lab = cv2.cvtColor(denoised, cv2.COLOR_RGB2LAB)
     l, a, b = cv2.split(lab)
     clahe = cv2.createCLAHE(clipLimit=clip_limit, tileGridSize=(tile_size, tile_size))
     l = clahe.apply(l)
