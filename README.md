@@ -11,7 +11,7 @@
 
 <br/>
 
-The **YouTube Slide Extractor** is a powerful pipeline that downloads YouTube videos or playlists, extracts frames, mathematically identifies and removes webcams and control bars, deduplicates identical slides, and generates high-quality, text-searchable PDFs. 
+The **YouTube Slide Extractor** is a powerful pipeline that downloads YouTube videos or playlists, extracts frames, mathematically identifies and removes webcams, upscales image quality using AI Super-Resolution, deduplicates identical slides, and generates high-quality, text-searchable PDFs. 
 
 It is designed to be used both as a standalone CLI tool by humans, and natively as a **Skill** by AI pair programming agents (like Antigravity or Claude).
 
@@ -20,9 +20,11 @@ It is designed to be used both as a standalone CLI tool by humans, and natively 
 ## ✨ Features
 
 - **🎥 Playlist & Video Support**: Provide a single YouTube URL or a full playlist. 
-- **🤖 Dynamic AI Masking**: Automatically detects circular or rectangular webcam overlays (even if they move slightly) and bottom control bars using computer vision algorithms (contours, convex hulls, and Hough lines).
-- **🎨 Global Consensus Background Fill**: Algorithmically determines the true dominant background color of the presentation across the entire video, and seamlessly fills the masked webcam/UI areas so they completely disappear.
-- **🗑️ Smart Deduplication**: Tracks pixel motion using RMSE (Root Mean Square Error) to accurately detect when slides transition, completely eliminating duplicate slides even with video compression artifacts.
+- **🤖 Robust Webcam Masking**: Uses Median Background Subtraction to dynamically identify webcam PIP windows (regardless of whether they are circular, rectangular, or feature avatars/vtubers) without relying on fragile face-detection models.
+- **🎨 Seamless Gap Filling**: Uses Navier-Stokes inpainting algorithms to seamlessly fluid-simulate colors and gradients from the slide into the masked webcam region, making the webcam completely disappear.
+- **🗑️ Smart Deduplication**: Features `fast` (dHash) and `heavy` (SSIM) modes to perfectly track and deduplicate slide transitions, completely eliminating duplicate slides even with video compression artifacts.
+- **📈 AI Super-Resolution**: Features `fast` (CLAHE contrast enhancement) and `heavy` (OpenCV DNN FSRCNN Super-Resolution) modes to significantly enhance the quality of extracted slides.
+- **🧠 LLM Optimized Export**: Optional `--llm-compress` flag downscales output PDFs using high-quality LANCZOS resampling, keeping file sizes manageable for LLM vision parsing.
 - **📄 OCR Integration**: Generated PDFs contain actual selectable, searchable text using Tesseract OCR.
 - **📂 Timestamped Outputs**: Every run automatically creates a clean, dedicated folder in `outputs/YYYY-MM-DD_HH-MM-SS/` containing your PDFs.
 
@@ -38,25 +40,21 @@ graph TD
     
     subgraph Computer Vision Pipeline
         B --> C{Extract Frames via FFmpeg at 0.5 FPS}
-        C --> D[Calculate Temporal Motion Diff]
-        D --> E{Detect Bounding Contours}
-        E -->|Webcam Detected| F[Calculate Geometric Enclosing Shape]
-        E -->|No Webcam| G
-        F --> G[Detect Persistent Bottom UI Lines]
-        G --> H[Create Unified Mask]
-        
-        C --> I[Sample Frame Colors]
-        I --> J[Quantize and Find Global Consensus Background Color]
+        C --> D[Calculate Median Frame over Video]
+        D --> E[Calculate Frame Diff vs Median]
+        E --> F[Extract Convex Hull of Diff Threshold]
+        F --> G[Generate Geometric PIP Mask]
     end
     
-    H --> K
-    J --> K[Apply Unified Mask & Fill with Global Background Color]
+    G --> K[Apply PIP Mask & Navier-Stokes Inpainting]
     
     subgraph Extraction & Export
-        K --> L[Deduplicate Frames via RMSE Threshold]
-        L --> M[Pass Unique Frames to Tesseract OCR]
-        M --> N[Generate Text-Searchable Individual PDFs]
-        N --> O(Merge into Final Slide Deck PDF)
+        K --> L[Deduplicate Frames via dHash or SSIM]
+        L --> M[Upscale Frames via FSRCNN SuperRes]
+        M --> X[Optional: Downscale for LLMs]
+        X --> N[Pass Unique Frames to Tesseract OCR]
+        N --> O[Generate Text-Searchable Individual PDFs]
+        O --> P(Merge into Final Slide Deck PDF)
     end
 ```
 
@@ -72,23 +70,22 @@ graph TD
    ```bash
    sudo apt-get update && sudo apt-get install -y ffmpeg tesseract-ocr
    ```
-3. **Run the tool** (defaults: no masking, enhancement enabled):
+3. **Run the tool** (defaults: fast modes, no enhancement):
    ```bash
-   uv run python extract_slides.py "https://www.youtube.com/playlist?list=YOUR_PLAYLIST_ID"
+   uv run python -m youtube_slide_extractor.extract_slides "https://www.youtube.com/playlist?list=YOUR_PLAYLIST_ID"
    ```
 
-### Optional flags
+### Command Line Flags
 
 | Flag | Description |
 |------|-------------|
-| `--webcam-strategy {frequency,dnn,mediapipe,ensemble,none}` | Webcam detection method. Default: `none` (no masking). |
-| `--bottom-strategy {fixed,temporal,none}` | Bottom bar detection method. Default: `none` (no masking). |
-| `--mask-webcam` | Convenience flag: enable ensemble webcam masking. |
-| `--mask-bottom-bar` | Convenience flag: enable temporal bottom-bar masking. |
-| `--no-enhance` | Disable slide quality enhancement (default is ON). |
-| `--best` | Apply the best verified configuration: ensemble webcam + temporal bottom + enhancement. |
-| `--quality` | Alias for `--best`. |
-| `--speed` | Fast mode: frequency webcam + fixed bottom + no enhancement. |
+| `--mask-webcam` | Enable dynamic webcam masking (using `bg_sub` strategy). |
+| `--enhance` | Enable slide quality enhancement. |
+| `--quality-mode {fast,heavy}` | Enhancement mode. `fast`: CLAHE. `heavy`: FSRCNN AI Super-Resolution. |
+| `--dedup-mode {fast,heavy}` | Deduplication mode. `fast`: dHash. `heavy`: SSIM thresholding. |
+| `--llm-compress` | Compress final images (max 720p) before creating PDF so LLMs can read it easily. |
+| `--best` | Ultimate Quality Macro: enables `bg_sub` webcam masking + `--enhance` (defaults to `fast` modes unless overridden). |
+| `--speed` | Ultimate Speed Macro: disables masking and enhancement. |
 | `--output`, `-o` | Name of the combined output PDF. |
 
 Outputs will be saved in a new folder located at `./outputs/YYYY-MM-DD_HH-MM-SS/`.
