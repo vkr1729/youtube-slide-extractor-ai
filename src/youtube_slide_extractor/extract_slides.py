@@ -210,8 +210,8 @@ def apply_mask(img_pil, mask_np, bg_color):
 def extract_slides(
     video_url,
     output_pdf_path,
-    webcam_strategy="ensemble",
-    bottom_strategy="temporal",
+    webcam_strategy="none",
+    bottom_strategy="none",
     enhance=True,
     temp_dir="temp_processing",
 ):
@@ -333,20 +333,20 @@ def main():
     parser.add_argument(
         "--webcam-strategy",
         choices=list(WEBCAM_STRATEGIES.keys()),
-        default="ensemble",
-        help="Webcam detection strategy (default: ensemble)",
+        default="none",
+        help="Webcam detection strategy (default: none, i.e. no masking)",
     )
     parser.add_argument(
         "--bottom-strategy",
         choices=list(BOTTOM_STRATEGIES.keys()),
-        default="temporal",
-        help="Bottom bar detection strategy (default: temporal)",
+        default="none",
+        help="Bottom bar detection strategy (default: none, i.e. no masking)",
     )
-    parser.add_argument("--no-enhance", action="store_true", help="Disable slide quality enhancement")
+    parser.add_argument("--no-enhance", action="store_true", help="Disable slide quality enhancement (default: enabled)")
     parser.add_argument("--speed", action="store_true", help="Fast mode: frequency webcam + fixed bottom + no enhancement")
-    parser.add_argument("--quality", action="store_true", help="Quality mode: ensemble webcam + temporal bottom + enhancement (default)")
-    parser.add_argument("--mask-bottom-bar", action="store_true", help="Enable bottom bar masking (deprecated: now default)")
-    parser.add_argument("--no-webcam-mask", action="store_true", help="Disable webcam masking")
+    parser.add_argument("--quality", action="store_true", help="Quality mode: ensemble webcam + temporal bottom + enhancement")
+    parser.add_argument("--mask-bottom-bar", action="store_true", help="Enable bottom bar masking with the temporal strategy")
+    parser.add_argument("--mask-webcam", action="store_true", help="Enable webcam masking with the ensemble strategy")
     args = parser.parse_args()
 
     webcam_strategy = args.webcam_strategy
@@ -361,9 +361,11 @@ def main():
         webcam_strategy = "ensemble"
         bottom_strategy = "temporal"
         enhance = True
-
-    if args.no_webcam_mask:
-        webcam_strategy = "none"
+    else:
+        if args.mask_webcam and webcam_strategy == "none":
+            webcam_strategy = "ensemble"
+        if args.mask_bottom_bar and bottom_strategy == "none":
+            bottom_strategy = "temporal"
 
     timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
     output_dir = os.path.join("outputs", timestamp)
