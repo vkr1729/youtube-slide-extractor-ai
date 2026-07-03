@@ -205,9 +205,42 @@ def apply_mask(img_pil, mask_np, bg_color):
     if mask_np is None:
         return img_pil
 
-    img_np = np.array(img_pil)
-    inpainted = cv2.inpaint(img_np, mask_np, inpaintRadius=3, flags=cv2.INPAINT_NS)
-    return Image.fromarray(inpainted)
+    img_np = np.array(img_pil).astype(np.float32)
+    h, w = img_np.shape[:2]
+
+    masked_rows = np.any(mask_np == 255, axis=1)
+    if not np.any(masked_rows):
+        return img_pil
+        
+    top_mask = np.argmax(masked_rows)
+    
+    if top_mask >= 4:
+        c1 = img_np[top_mask - 1, :].copy()
+        c4 = img_np[top_mask - 4, :].copy()
+        
+        # Apply a light horizontal blur to reduce video compression noise amplification
+        c1_blur = cv2.GaussianBlur(c1.reshape(1, w, 3), (15, 1), 0).reshape(w, 3)
+        c4_blur = cv2.GaussianBlur(c4.reshape(1, w, 3), (15, 1), 0).reshape(w, 3)
+        
+        delta = (c1_blur - c4_blur) / 3.0
+        
+        num_masked_rows = h - top_mask
+        indices = np.arange(1, num_masked_rows + 1).reshape(-1, 1, 1)
+        delta_expanded = delta.reshape(1, w, 3)
+        offsets = indices * delta_expanded
+        
+        new_colors = c1.reshape(1, w, 3) + offsets
+        new_colors = np.clip(new_colors, 0, 255)
+        
+        img_np[top_mask:h, :, :] = new_colors
+    elif top_mask > 0:
+        c1 = img_np[top_mask - 1, :].copy()
+        img_np[top_mask:h, :, :] = c1
+    else:
+        img_np[mask_np == 255] = bg_color
+
+    img_np = img_np.astype(np.uint8)
+    return Image.fromarray(img_np)
 
 
 def extract_slides(

@@ -32,3 +32,12 @@
 - visual verdict: invisible seam (score 0) - similarly smooth, perhaps slightly sharper gradients than Telea
 - better than current default: Yes
 
+## Candidate D (Multi-row gradient interpolation)
+- experiment ID: expD
+- approach name: Multi-row gradient interpolation (vectorized + horizontal blur)
+- exact code changes: modified `apply_mask` in `src/youtube_slide_extractor/extract_slides.py` (lines 208-243)
+- command used: `uv run python extract_slides.py <url> --bottom-strategy temporal --webcam-strategy none -o expD_video<N>.pdf`
+- slide counts: video2: 10 slides, video3: 7 slides
+- visual verdict: minor color shift (score 1) - extrapolating local gradients magnifies video compression noise, which broke deduplication on video 2 (10 slides instead of 4)
+- better than current default: No (causes deduplication failures)
+
