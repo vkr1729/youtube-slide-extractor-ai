@@ -59,11 +59,11 @@ def get_bottom_bar_mask(frames_dir: str, max_ratio: float = 0.15, change_ratio: 
         return None
 
     top_ui_row = ui_rows[0]
-    mask_h = min(bottom_band_h - top_ui_row, max_h)
-    if mask_h <= 0:
-        return None
-
+    bottom_ui_row = ui_rows[-1]
+    
     mask = np.zeros((h, w), dtype=np.uint8)
-    mask[h - mask_h:, :] = 255
-    print(f"Temporal bottom: dynamic UI bar detected, masking bottom {mask_h}px")
+    mask_start = h - bottom_band_h + top_ui_row
+    mask_end = h - bottom_band_h + bottom_ui_row + 1
+    mask[mask_start:mask_end, :] = 255
+    print(f"Temporal bottom: dynamic UI bar detected, masking rows {mask_start} to {mask_end}")
     return mask
