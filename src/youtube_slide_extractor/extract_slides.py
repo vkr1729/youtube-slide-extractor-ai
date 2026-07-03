@@ -230,6 +230,7 @@ def extract_slides(
     temp_dir="temp_processing",
     dedup_mode="fast",
     quality_mode="fast",
+    llm_compress=False,
 ):
     if os.path.exists(temp_dir):
         shutil.rmtree(temp_dir)
@@ -313,6 +314,14 @@ def extract_slides(
     if unique_images:
         if enhance:
             unique_images = [enhance_slide(img, mode=quality_mode) for img in unique_images]
+            
+        if llm_compress:
+            compressed_images = []
+            for img in unique_images:
+                img_copy = img.copy()
+                img_copy.thumbnail((1280, 720), Image.Resampling.LANCZOS if hasattr(Image, "Resampling") else Image.LANCZOS)
+                compressed_images.append(img_copy)
+            unique_images = compressed_images
 
         pdf_writer = PdfWriter()
         for idx, img in enumerate(unique_images):
@@ -365,6 +374,7 @@ def main():
     parser.add_argument("--mask-webcam", action="store_true", help="Enable webcam masking with the ensemble strategy")
     parser.add_argument("--quality-mode", choices=["fast", "heavy"], default="fast", help="Quality mode for enhancement (default: fast)")
     parser.add_argument("--dedup-mode", choices=["fast", "heavy"], default="fast", help="Deduplication mode (default: fast)")
+    parser.add_argument("--llm-compress", action="store_true", help="Compress images (max 720p) before creating PDF so LLMs can read it easily")
     args = parser.parse_args()
 
     webcam_strategy = args.webcam_strategy
@@ -372,6 +382,7 @@ def main():
     enhance = args.enhance
     quality_mode = args.quality_mode
     dedup_mode = args.dedup_mode
+    llm_compress = args.llm_compress
 
     if args.speed:
         webcam_strategy = "frequency"
@@ -412,6 +423,7 @@ def main():
                 temp_dir=unique_temp,
                 dedup_mode=dedup_mode,
                 quality_mode=quality_mode,
+                llm_compress=llm_compress,
             )
             pdf_files.append(extracted_path)
         except Exception as e:
