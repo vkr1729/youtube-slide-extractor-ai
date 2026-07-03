@@ -16,29 +16,11 @@ from PIL import Image
 from pypdf import PdfWriter
 from skimage.metrics import structural_similarity as ssim
 
-from .detectors import (
-    dnn_face_webcam,
-    ensemble_webcam,
-    fixed_bottom,
-    frequency_webcam,
-    mediapipe_webcam,
-    temporal_bottom,
-    bg_sub_webcam,
-)
+from .detectors import bg_sub_webcam
 from .enhancement import enhance_slide
 
 WEBCAM_STRATEGIES = {
-    "frequency": frequency_webcam,
-    "dnn": dnn_face_webcam,
-    "mediapipe": mediapipe_webcam,
-    "ensemble": ensemble_webcam,
     "bg_sub": bg_sub_webcam,
-    "none": lambda _: None,
-}
-
-BOTTOM_STRATEGIES = {
-    "fixed": fixed_bottom,
-    "temporal": temporal_bottom,
     "none": lambda _: None,
 }
 
@@ -111,110 +93,7 @@ def is_new_slide(img1_pil, img2_pil, mode="fast"):
         return dist > 10  # threshold for new slide
 
 
-def get_video_bg_color(frame_files, mask_np):
-    step = max(1, len(frame_files) // 10)
-    samples = frame_files[::step][:10]
-
-    dominant_colors = []
-    mask_small = None
-    if mask_np is not None:
-        mask_small = cv2.resize(mask_np, (200, 200))
-
-    for f in samples:
-        img_np = np.array(Image.open(f).convert("RGB"))
-        small = cv2.resize(img_np, (200, 200))
-
-        if mask_small is not None:
-            pixels = small[mask_small == 0]
-        else:
-            pixels = small.reshape(-1, 3)
-
-        if len(pixels) == 0:
-            continue
-
-        quantized = (pixels // 15) * 15
-        unique_colors, counts = np.unique(quantized, axis=0, return_counts=True)
-        bg_bucket = unique_colors[np.argmax(counts)]
-
-        bucket_mask = np.all(quantized == bg_bucket, axis=1)
-        true_bg_color = np.median(pixels[bucket_mask], axis=0).astype(np.uint8)
-        dominant_colors.append(true_bg_color)
-
-    if not dominant_colors:
-        return np.array([255, 255, 255], dtype=np.uint8)
-
-    dom_np = np.array(dominant_colors)
-    quantized_doms = (dom_np // 15) * 15
-    unique_doms, counts_doms = np.unique(quantized_doms, axis=0, return_counts=True)
-    best_bucket = unique_doms[np.argmax(counts_doms)]
-
-    bucket_mask = np.all(quantized_doms == best_bucket, axis=1)
-    final_bg_color = np.median(dom_np[bucket_mask], axis=0).astype(np.uint8)
-
-    return final_bg_color
-
-
-def _dominant_bg_color(pixels: np.ndarray) -> np.ndarray:
-    """Return the dominant background color from a (N, 3) uint8 pixel array."""
-    if len(pixels) == 0:
-        return np.array([255, 255, 255], dtype=np.uint8)
-
-    quantized = (pixels // 15) * 15
-    unique_colors, counts = np.unique(quantized, axis=0, return_counts=True)
-    bg_bucket = unique_colors[np.argmax(counts)]
-    bucket_mask = np.all(quantized == bg_bucket, axis=1)
-    return np.median(pixels[bucket_mask], axis=0).astype(np.uint8)
-
-
-def get_local_bg_color(img_np: np.ndarray, mask_np: np.ndarray | None) -> np.ndarray:
-    """Compute background color from border / clean areas of a single frame.
-
-    Instead of sampling the whole unmasked region (which can be dominated by
-    slide content/text), sample the frame borders and the strip just above the
-    bottom bar mask. These areas are most likely to contain the true slide
-    background.
-    """
-    h, w = img_np.shape[:2]
-    small = cv2.resize(img_np, (200, 200))
-    mask_small = None
-    if mask_np is not None:
-        mask_small = cv2.resize(mask_np, (200, 200))
-
-    sample_pixels = []
-    mask_pixels = []
-
-    # Border strips (top, left, right) are usually background
-    border = 10  # pixels on the resized 200x200 image
-    sample_pixels.append(small[:border, :, :].reshape(-1, 3))
-    sample_pixels.append(small[:, :border, :].reshape(-1, 3))
-    sample_pixels.append(small[:, -border:, :].reshape(-1, 3))
-
-    if mask_small is not None:
-        mask_pixels.append(mask_small[:border, :].reshape(-1, 1))
-        mask_pixels.append(mask_small[:, :border].reshape(-1, 1))
-        mask_pixels.append(mask_small[:, -border:].reshape(-1, 1))
-
-    # For bottom bar masks, sample the strip just above the mask
-    if mask_small is not None:
-        bottom_rows = np.where(mask_small[:, :].max(axis=1) == 255)[0]
-        if len(bottom_rows) > 0:
-            top_bar = max(0, bottom_rows[0] - 10)
-            above_bar = small[top_bar:bottom_rows[0], :, :]
-            if above_bar.size > 0:
-                sample_pixels.append(above_bar.reshape(-1, 3))
-                mask_pixels.append(mask_small[top_bar:bottom_rows[0], :].reshape(-1, 1))
-
-    pixels = np.vstack(sample_pixels) if sample_pixels else small.reshape(-1, 3)
-
-    if mask_small is not None:
-        # Use only unmasked border pixels (mask is 2D)
-        mask_stacked = np.vstack(mask_pixels)
-        pixels = pixels[mask_stacked[:, 0] == 0]
-
-    return _dominant_bg_color(pixels)
-
-
-def apply_mask(img_pil, mask_np, bg_color):
+def apply_mask(img_pil, mask_np):
     if mask_np is None:
         return img_pil
 
@@ -227,7 +106,6 @@ def extract_slides(
     video_url,
     output_pdf_path,
     webcam_strategy="none",
-    bottom_strategy="none",
     enhance=False,
     temp_dir="temp_processing",
     dedup_mode="fast",
@@ -266,29 +144,12 @@ def extract_slides(
     ]
     subprocess.run(ffmpeg_cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-    print("Analyzing frames for dynamic overlays (webcam and bottom bar)...")
+    print("Analyzing frames for dynamic overlays (webcam)...")
 
-    webcam_fn = WEBCAM_STRATEGIES.get(webcam_strategy, ensemble_webcam)
+    webcam_fn = WEBCAM_STRATEGIES.get(webcam_strategy, bg_sub_webcam)
     webcam_mask = webcam_fn(frames_dir)
 
     frame_files = sorted(glob.glob(os.path.join(frames_dir, "*.jpg")))
-
-    bottom_fn = BOTTOM_STRATEGIES.get(bottom_strategy, temporal_bottom)
-    if bottom_strategy == "fixed" and frame_files:
-        first_frame = cv2.imread(frame_files[0], cv2.IMREAD_GRAYSCALE)
-        bottom_mask = fixed_bottom(first_frame)
-    elif bottom_strategy == "temporal":
-        bottom_mask = temporal_bottom(frames_dir)
-    else:
-        bottom_mask = None
-
-    combined_mask = None
-    if webcam_mask is not None and bottom_mask is not None:
-        combined_mask = cv2.bitwise_or(webcam_mask, bottom_mask)
-    elif webcam_mask is not None:
-        combined_mask = webcam_mask
-    elif bottom_mask is not None:
-        combined_mask = bottom_mask
 
     print("Deduplicating frames to identify unique slides...")
     unique_images = []
@@ -297,20 +158,28 @@ def extract_slides(
         img = Image.new("RGB", (1280, 720), color="white")
         unique_images.append(img)
     else:
-        prev_img = None
+        current_slide_buffer = []
         for f in frame_files:
             img = Image.open(f).convert("RGB")
-            if combined_mask is not None:
-                local_bg = get_local_bg_color(np.array(img), combined_mask)
-                img = apply_mask(img, combined_mask, local_bg)
+            if webcam_mask is not None:
+                img = apply_mask(img, webcam_mask)
 
-            if prev_img is None:
-                unique_images.append(img)
-                prev_img = img
+            if not current_slide_buffer:
+                current_slide_buffer.append(img)
             else:
-                if is_new_slide(prev_img, img, mode=dedup_mode):
-                    unique_images.append(img)
-                    prev_img = img
+                # Compare against the first frame of the current slide
+                if is_new_slide(current_slide_buffer[0], img, mode=dedup_mode):
+                    # Pick the chronological middle frame to avoid transient UI (like bottom bars)
+                    best_frame = current_slide_buffer[len(current_slide_buffer) // 2]
+                    unique_images.append(best_frame)
+                    current_slide_buffer = [img]
+                else:
+                    current_slide_buffer.append(img)
+                    
+        # Append the very last slide sequence
+        if current_slide_buffer:
+            best_frame = current_slide_buffer[len(current_slide_buffer) // 2]
+            unique_images.append(best_frame)
 
     print(f"Running OCR and creating PDF: {os.path.basename(output_pdf_path)} with {len(unique_images)} slides...")
     if unique_images:
@@ -362,43 +231,31 @@ def main():
         default="none",
         help="Webcam detection strategy (default: none, i.e. no masking)",
     )
-    parser.add_argument(
-        "--bottom-strategy",
-        choices=list(BOTTOM_STRATEGIES.keys()),
-        default="none",
-        help="Bottom bar detection strategy (default: none, i.e. no masking)",
-    )
     parser.add_argument("--enhance", action="store_true", help="Enable slide quality enhancement (default: disabled)")
-    parser.add_argument("--speed", action="store_true", help="Fast mode: frequency webcam + fixed bottom + no enhancement")
-    parser.add_argument("--quality", action="store_true", help="Quality mode: ensemble webcam + temporal bottom + enhancement")
-    parser.add_argument("--best", action="store_true", help="Apply the best verified configuration: ensemble webcam + temporal bottom + enhancement")
-    parser.add_argument("--mask-bottom-bar", action="store_true", help="Enable bottom bar masking with the temporal strategy")
-    parser.add_argument("--mask-webcam", action="store_true", help="Enable webcam masking with the ensemble strategy")
+    parser.add_argument("--speed", action="store_true", help="Fast mode: no masking + no enhancement")
+    parser.add_argument("--quality", action="store_true", help="Quality mode: bg_sub webcam masking + enhancement")
+    parser.add_argument("--best", action="store_true", help="Apply the best verified configuration: bg_sub webcam masking + enhancement")
+    parser.add_argument("--mask-webcam", action="store_true", help="Enable webcam masking with the bg_sub strategy")
     parser.add_argument("--quality-mode", choices=["fast", "heavy"], default="fast", help="Quality mode for enhancement (default: fast)")
     parser.add_argument("--dedup-mode", choices=["fast", "heavy"], default="fast", help="Deduplication mode (default: fast)")
     parser.add_argument("--llm-compress", action="store_true", help="Compress images (max 720p) before creating PDF so LLMs can read it easily")
     args = parser.parse_args()
 
     webcam_strategy = args.webcam_strategy
-    bottom_strategy = args.bottom_strategy
     enhance = args.enhance
     quality_mode = args.quality_mode
     dedup_mode = args.dedup_mode
     llm_compress = args.llm_compress
 
     if args.speed:
-        webcam_strategy = "frequency"
-        bottom_strategy = "fixed"
+        webcam_strategy = "none"
         enhance = False
     elif args.quality or args.best:
         webcam_strategy = "bg_sub"
-        bottom_strategy = "temporal"
         enhance = True
     else:
         if args.mask_webcam and webcam_strategy == "none":
             webcam_strategy = "bg_sub"
-        if args.mask_bottom_bar and bottom_strategy == "none":
-            bottom_strategy = "temporal"
 
     timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
     output_dir = os.path.join("outputs", timestamp)
@@ -420,7 +277,6 @@ def main():
                 entry["url"],
                 pdf_path,
                 webcam_strategy=webcam_strategy,
-                bottom_strategy=bottom_strategy,
                 enhance=enhance,
                 temp_dir=unique_temp,
                 dedup_mode=dedup_mode,
