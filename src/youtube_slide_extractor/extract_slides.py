@@ -1,7 +1,6 @@
 import argparse
 import glob
 import json
-import math
 import os
 import re
 import shutil
@@ -13,7 +12,7 @@ from datetime import datetime
 import cv2
 import numpy as np
 import pytesseract
-from PIL import Image, ImageChops, ImageStat
+from PIL import Image
 from pypdf import PdfWriter
 from skimage.metrics import structural_similarity as ssim
 

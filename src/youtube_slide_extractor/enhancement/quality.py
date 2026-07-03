@@ -1,3 +1,4 @@
+import os
 import cv2
 import numpy as np
 from PIL import Image
@@ -12,13 +13,17 @@ def enhance_slide(
     tile_size: int = 8,
     sharpen_amount: float = 1.0,
 ) -> Image.Image:
+    """
+    Enhance the visual quality of a slide using either fast CLAHE or heavy DNN super-resolution.
+    """
     global _sr_model
     img_np = np.array(img)
     
     if mode == "heavy":
         if _sr_model is None:
             _sr_model = cv2.dnn_superres.DnnSuperResImpl_create()
-            _sr_model.readModel("models/FSRCNN_x2.pb")
+            model_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../models/FSRCNN_x2.pb"))
+            _sr_model.readModel(model_path)
             _sr_model.setModel("fsrcnn", 2)
         bgr = cv2.cvtColor(img_np, cv2.COLOR_RGB2BGR)
         upscaled = _sr_model.upsample(bgr)
