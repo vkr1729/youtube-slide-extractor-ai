@@ -47,7 +47,7 @@ def find_webcam_mask(frames_dir: str, min_detection_confidence: float = 0.5) -> 
     model_path = _model_path()
     options = FaceDetectorOptions(
         base_options=BaseOptions(model_asset_path=model_path),
-        running_mode=RunningMode.IMAGE,
+        running_mode=VisionTaskRunningMode.IMAGE,
         min_detection_confidence=min_detection_confidence,
     )
     detector = FaceDetector.create_from_options(options)
