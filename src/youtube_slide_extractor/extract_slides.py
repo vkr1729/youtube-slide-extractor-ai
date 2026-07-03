@@ -206,7 +206,7 @@ def apply_mask(img_pil, mask_np, bg_color):
         return img_pil
 
     img_np = np.array(img_pil)
-    inpainted = cv2.inpaint(img_np, mask_np, inpaintRadius=3, flags=cv2.INPAINT_TELEA)
+    inpainted = cv2.inpaint(img_np, mask_np, inpaintRadius=3, flags=cv2.INPAINT_NS)
     return Image.fromarray(inpainted)
 
 

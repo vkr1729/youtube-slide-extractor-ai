@@ -23,3 +23,12 @@
 - visual verdict: invisible seam (score 0) - very smooth blending
 - better than current default: Yes
 
+## Candidate C (OpenCV Navier-Stokes inpainting)
+- experiment ID: expC
+- approach name: OpenCV Navier-Stokes inpainting
+- exact code changes: modified `apply_mask` in `src/youtube_slide_extractor/extract_slides.py` (line 209) to use `cv2.INPAINT_NS`
+- command used: `uv run python extract_slides.py <url> --bottom-strategy temporal --webcam-strategy none -o expC_video<N>.pdf`
+- slide counts: video2: 4 slides, video3: 7 slides
+- visual verdict: invisible seam (score 0) - similarly smooth, perhaps slightly sharper gradients than Telea
+- better than current default: Yes
+
