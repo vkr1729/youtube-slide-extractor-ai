@@ -18,3 +18,7 @@ temp_processing/
 temp_debug_*/
 .agents/
 test_*/
+temp_processing_*/
+ab_outputs_*/
+verify_inspect*/
+.pytest_cache/

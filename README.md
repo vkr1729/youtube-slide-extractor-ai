@@ -72,10 +72,24 @@ graph TD
    ```bash
    sudo apt-get update && sudo apt-get install -y ffmpeg tesseract-ocr
    ```
-3. **Run the tool**:
+3. **Run the tool** (defaults: no masking, enhancement enabled):
    ```bash
    uv run python extract_slides.py "https://www.youtube.com/playlist?list=YOUR_PLAYLIST_ID"
    ```
+
+### Optional flags
+
+| Flag | Description |
+|------|-------------|
+| `--webcam-strategy {frequency,dnn,mediapipe,ensemble,none}` | Webcam detection method. Default: `none` (no masking). |
+| `--bottom-strategy {fixed,temporal,none}` | Bottom bar detection method. Default: `none` (no masking). |
+| `--mask-webcam` | Convenience flag: enable ensemble webcam masking. |
+| `--mask-bottom-bar` | Convenience flag: enable temporal bottom-bar masking. |
+| `--no-enhance` | Disable slide quality enhancement (default is ON). |
+| `--best` | Apply the best verified configuration: ensemble webcam + temporal bottom + enhancement. |
+| `--quality` | Alias for `--best`. |
+| `--speed` | Fast mode: frequency webcam + fixed bottom + no enhancement. |
+| `--output`, `-o` | Name of the combined output PDF. |
 
 Outputs will be saved in a new folder located at `./outputs/YYYY-MM-DD_HH-MM-SS/`.
 
@@ -83,7 +97,7 @@ Outputs will be saved in a new folder located at `./outputs/YYYY-MM-DD_HH-MM-SS/
 
 ## 🤖 Usage (For AI Agents)
 
-This repository includes a native `SKILL.md` file. 
+This repository includes a native `SKILL.md` file.
 
 If you are using an AI agent (like Google Antigravity) and want it to extract slides for you:
 1. Provide your agent with the link to this GitHub repository.

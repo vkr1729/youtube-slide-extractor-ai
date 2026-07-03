@@ -345,6 +345,7 @@ def main():
     parser.add_argument("--no-enhance", action="store_true", help="Disable slide quality enhancement (default: enabled)")
     parser.add_argument("--speed", action="store_true", help="Fast mode: frequency webcam + fixed bottom + no enhancement")
     parser.add_argument("--quality", action="store_true", help="Quality mode: ensemble webcam + temporal bottom + enhancement")
+    parser.add_argument("--best", action="store_true", help="Apply the best verified configuration: ensemble webcam + temporal bottom + enhancement")
     parser.add_argument("--mask-bottom-bar", action="store_true", help="Enable bottom bar masking with the temporal strategy")
     parser.add_argument("--mask-webcam", action="store_true", help="Enable webcam masking with the ensemble strategy")
     args = parser.parse_args()
@@ -357,7 +358,7 @@ def main():
         webcam_strategy = "frequency"
         bottom_strategy = "fixed"
         enhance = False
-    elif args.quality:
+    elif args.quality or args.best:
         webcam_strategy = "ensemble"
         bottom_strategy = "temporal"
         enhance = True
