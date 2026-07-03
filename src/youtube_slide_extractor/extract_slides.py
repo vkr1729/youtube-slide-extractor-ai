@@ -141,6 +141,29 @@ def get_video_bg_color(frame_files, mask_np):
     return final_bg_color
 
 
+def _dominant_bg_color(pixels: np.ndarray) -> np.ndarray:
+    """Return the dominant background color from a (N, 3) uint8 pixel array."""
+    if len(pixels) == 0:
+        return np.array([255, 255, 255], dtype=np.uint8)
+
+    quantized = (pixels // 15) * 15
+    unique_colors, counts = np.unique(quantized, axis=0, return_counts=True)
+    bg_bucket = unique_colors[np.argmax(counts)]
+    bucket_mask = np.all(quantized == bg_bucket, axis=1)
+    return np.median(pixels[bucket_mask], axis=0).astype(np.uint8)
+
+
+def get_local_bg_color(img_np: np.ndarray, mask_np: np.ndarray | None) -> np.ndarray:
+    """Compute background color from the unmasked region of a single frame."""
+    small = cv2.resize(img_np, (200, 200))
+    if mask_np is not None:
+        mask_small = cv2.resize(mask_np, (200, 200))
+        pixels = small[mask_small == 0]
+    else:
+        pixels = small.reshape(-1, 3)
+    return _dominant_bg_color(pixels)
+
+
 def apply_mask(img_pil, mask_np, bg_color):
     if mask_np is None:
         return img_pil
@@ -214,9 +237,6 @@ def extract_slides(
     elif bottom_mask is not None:
         combined_mask = bottom_mask
 
-    print("Calculating consensus background color for video...")
-    video_bg_color = get_video_bg_color(frame_files, combined_mask) if combined_mask is not None else None
-
     print("Deduplicating frames to identify unique slides...")
     unique_images = []
     if not frame_files:
@@ -228,7 +248,8 @@ def extract_slides(
         for f in frame_files:
             img = Image.open(f).convert("RGB")
             if combined_mask is not None:
-                img = apply_mask(img, combined_mask, video_bg_color)
+                local_bg = get_local_bg_color(np.array(img), combined_mask)
+                img = apply_mask(img, combined_mask, local_bg)
 
             if prev_img is None:
                 unique_images.append(img)
