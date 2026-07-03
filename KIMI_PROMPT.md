@@ -39,4 +39,13 @@ To check if the issue is truly fixed, verify the following after running the scr
 
 *Note to Kimi:* If you feel this test criteria is incorrect, too loose, or if a different metric (like SSIM) is better suited for evaluation, you have the full authority to amend the criteria before executing your tests.
 
-Good luck!
+### Execution Strategy (Kimchi CLI & Kimi-K2.7)
+To tackle this complex optimization effectively, please leverage your full capabilities as **Kimi-K2.7** running within the **Kimchi CLI**:
+
+1. **Initiate an Autonomous Workflow:** Use the Kimchi `/ferment` command to initiate a multi-step, autonomous project mode for this task. Break the problem down into distinct milestones (e.g., Phase 1: ML Face Detection, Phase 2: Dynamic Bar Detection, Phase 3: Slide Quality Enhancement).
+2. **Spawn a Subagent Swarm:** Utilize your advanced reasoning and agentic capabilities to spawn specialized subagents to tackle each milestone in parallel. 
+3. **CRITICAL - Maintain Model Consistency:** Ensure that **every single subagent** spawned during the `/ferment` process is explicitly instructed to use the **Kimi-K2.7** model. The `/ferment` feature must NOT switch to a different model (like Claude) for any worker or reviewer. Stay locked on Kimi-K2.7.
+4. **Deep Reasoning:** Utilize your native "thinking mode" to thoroughly analyze the pixel dynamics before writing code.
+5. **Set and Forget:** Complete the A-B tests autonomously and generate a final PR or locked commit with the superior fix.
+
+Good luck, Kimi!
