@@ -11,7 +11,7 @@
 
 <br/>
 
-The **YouTube Slide Extractor** is a powerful pipeline that downloads YouTube videos or playlists, extracts frames, mathematically identifies and removes webcams, upscales image quality using AI Super-Resolution, deduplicates identical slides, and generates high-quality, text-searchable PDFs. 
+The **YouTube Slide Extractor** is a powerful pipeline that downloads YouTube videos or playlists, extracts frames, upscales image quality using AI Super-Resolution, perfectly deduplicates identical slides, and generates high-quality, text-searchable PDFs. 
 
 It is designed to be used both as a standalone CLI tool by humans, and natively as a **Skill** by AI pair programming agents (like Antigravity or Claude).
 
@@ -20,11 +20,9 @@ It is designed to be used both as a standalone CLI tool by humans, and natively 
 ## ✨ Features
 
 - **🎥 Playlist & Video Support**: Provide a single YouTube URL or a full playlist. 
-- **🤖 Robust Webcam Masking**: Uses Median Background Subtraction to dynamically identify webcam PIP windows (regardless of whether they are circular, rectangular, or feature avatars/vtubers) without relying on fragile face-detection models.
-- **🎨 Seamless Gap Filling**: Uses Navier-Stokes inpainting algorithms to seamlessly fluid-simulate colors and gradients from the slide into the masked webcam region, making the webcam completely disappear.
-- **🗑️ Smart Deduplication**: Features `fast` (dHash) and `heavy` (SSIM) modes to perfectly track and deduplicate slide transitions, completely eliminating duplicate slides even with video compression artifacts.
-- **📈 AI Super-Resolution**: Features `fast` (CLAHE contrast enhancement) and `heavy` (OpenCV DNN FSRCNN Super-Resolution) modes to significantly enhance the quality of extracted slides.
-- **🧠 LLM Optimized Export**: Optional `--llm-compress` flag downscales output PDFs using high-quality LANCZOS resampling, keeping file sizes manageable for LLM vision parsing.
+- **🗑️ Smart Deduplication**: The heavy SSIM deduplication logic uses sliding window buffers to perfectly track slide transitions and automatically select the chronological middle frame, completely bypassing transient UI overlays (like video progress bars or mouse cursors).
+- **📈 AI Super-Resolution**: Features OpenCV DNN FSRCNN Super-Resolution to massively upscale the quality and text legibility of extracted slides.
+- **🧠 LLM Optimized Export**: Downscales output PDFs using high-quality LANCZOS resampling, keeping file sizes manageable for LLM vision parsing without losing quality.
 - **📄 OCR Integration**: Generated PDFs contain actual selectable, searchable text using Tesseract OCR.
 - **📂 Timestamped Outputs**: Every run automatically creates a clean, dedicated folder in `outputs/YYYY-MM-DD_HH-MM-SS/` containing your PDFs.
 
@@ -38,18 +36,12 @@ Below is the execution pipeline for a single video. When a playlist is provided,
 graph TD
     A[User / AI Agent] -->|youtube_url| B(Download High-Res 1080p MP4 via yt-dlp)
     
-    subgraph Computer Vision Pipeline
+    subgraph Extraction
         B --> C{Extract Frames via FFmpeg at 0.5 FPS}
-        C --> D[Calculate Median Frame over Video]
-        D --> E[Calculate Frame Diff vs Median]
-        E --> F[Extract Convex Hull of Diff Threshold]
-        F --> G[Generate Geometric PIP Mask]
     end
     
-    G --> K[Apply PIP Mask & Navier-Stokes Inpainting]
-    
-    subgraph Extraction & Export
-        K --> L[Deduplicate Frames via dHash or SSIM]
+    subgraph Processing & Export
+        C --> L[Deduplicate Frames via SSIM Sliding Window]
         L --> M[Upscale Frames via FSRCNN SuperRes]
         M --> X[Optional: Downscale for LLMs]
         X --> N[Pass Unique Frames to Tesseract OCR]
@@ -70,22 +62,18 @@ graph TD
    ```bash
    sudo apt-get update && sudo apt-get install -y ffmpeg tesseract-ocr
    ```
-3. **Run the tool** (defaults: fast modes, no enhancement):
+3. **Run the tool**:
    ```bash
    uv run python -m youtube_slide_extractor.extract_slides "https://www.youtube.com/playlist?list=YOUR_PLAYLIST_ID"
    ```
 
 ### Command Line Flags
 
+By default, the pipeline runs with **Maximum Quality** (AI Enhancement, Heavy SSIM Deduplication, and LLM Compression).
+
 | Flag | Description |
 |------|-------------|
-| `--mask-webcam` | Enable dynamic webcam masking (using `bg_sub` strategy). |
-| `--enhance` | Enable slide quality enhancement. |
-| `--quality-mode {fast,heavy}` | Enhancement mode. `fast`: CLAHE. `heavy`: FSRCNN AI Super-Resolution. |
-| `--dedup-mode {fast,heavy}` | Deduplication mode. `fast`: dHash. `heavy`: SSIM thresholding. |
-| `--llm-compress` | Compress final images (max 720p) before creating PDF so LLMs can read it easily. |
-| `--best` | Ultimate Quality Macro: enables `bg_sub` webcam masking + `--enhance` (defaults to `fast` modes unless overridden). |
-| `--speed` | Ultimate Speed Macro: disables masking and enhancement. |
+| `--lite` | Disables AI enhancement, drops to basic dHash deduplication, and skips LLM compression for maximum processing speed. |
 | `--output`, `-o` | Name of the combined output PDF. |
 
 Outputs will be saved in a new folder located at `./outputs/YYYY-MM-DD_HH-MM-SS/`.

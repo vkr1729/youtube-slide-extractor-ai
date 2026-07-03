@@ -16,13 +16,7 @@ from PIL import Image
 from pypdf import PdfWriter
 from skimage.metrics import structural_similarity as ssim
 
-from .detectors import bg_sub_webcam
 from .enhancement import enhance_slide
-
-WEBCAM_STRATEGIES = {
-    "bg_sub": bg_sub_webcam,
-    "none": lambda _: None,
-}
 
 
 def get_playlist_entries(url):
@@ -72,7 +66,7 @@ def dhash(image, hash_size=8):
     return sum([2 ** i for (i, v) in enumerate(diff.flatten()) if v])
 
 
-def is_new_slide(img1_pil, img2_pil, mode="fast"):
+def is_new_slide(img1_pil, img2_pil, mode="heavy"):
     if img1_pil.size != img2_pil.size:
         img2_pil = img2_pil.resize(img1_pil.size)
 
@@ -93,49 +87,14 @@ def is_new_slide(img1_pil, img2_pil, mode="fast"):
         return dist > 10  # threshold for new slide
 
 
-def apply_mask(img_pil, mask_np):
-    if mask_np is None:
-        return img_pil
-
-    img_np = np.array(img_pil)
-    
-    y_indices, x_indices = np.where(mask_np > 0)
-    if len(y_indices) == 0:
-        return img_pil
-        
-    y_min, y_max = y_indices.min(), y_indices.max()
-    x_min, x_max = x_indices.min(), x_indices.max()
-    
-    pad = 10
-    h, w = img_np.shape[:2]
-    y_min_pad = max(0, y_min - pad)
-    y_max_pad = min(h, y_max + pad)
-    x_min_pad = max(0, x_min - pad)
-    x_max_pad = min(w, x_max + pad)
-    
-    roi = img_np[y_min_pad:y_max_pad, x_min_pad:x_max_pad]
-    roi_mask = mask_np[y_min_pad:y_max_pad, x_min_pad:x_max_pad]
-    
-    border_pixels = roi[roi_mask == 0]
-    
-    if len(border_pixels) > 0:
-        bg_color = np.median(border_pixels, axis=0).astype(np.uint8)
-    else:
-        bg_color = np.array([255, 255, 255], dtype=np.uint8)
-        
-    img_np[mask_np > 0] = bg_color
-    return Image.fromarray(img_np)
-
-
 def extract_slides(
     video_url,
     output_pdf_path,
-    webcam_strategy="none",
-    enhance=False,
+    enhance=True,
     temp_dir="temp_processing",
-    dedup_mode="fast",
-    quality_mode="fast",
-    llm_compress=False,
+    dedup_mode="heavy",
+    quality_mode="heavy",
+    llm_compress=True,
 ):
     if os.path.exists(temp_dir):
         shutil.rmtree(temp_dir)
@@ -169,11 +128,6 @@ def extract_slides(
     ]
     subprocess.run(ffmpeg_cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-    print("Analyzing frames for dynamic overlays (webcam)...")
-
-    webcam_fn = WEBCAM_STRATEGIES.get(webcam_strategy, bg_sub_webcam)
-    webcam_mask = webcam_fn(frames_dir)
-
     frame_files = sorted(glob.glob(os.path.join(frames_dir, "*.jpg")))
 
     print("Deduplicating frames to identify unique slides...")
@@ -186,8 +140,6 @@ def extract_slides(
         current_slide_buffer = []
         for f in frame_files:
             img = Image.open(f).convert("RGB")
-            if webcam_mask is not None:
-                img = apply_mask(img, webcam_mask)
 
             if not current_slide_buffer:
                 current_slide_buffer.append(img)
@@ -250,37 +202,20 @@ def main():
     parser = argparse.ArgumentParser(description="Extract slides from YouTube videos.")
     parser.add_argument("url", help="YouTube video or playlist URL")
     parser.add_argument("--output", "-o", default="Combined_Slides.pdf", help="Output combined PDF name")
-    parser.add_argument(
-        "--webcam-strategy",
-        choices=list(WEBCAM_STRATEGIES.keys()),
-        default="none",
-        help="Webcam detection strategy (default: none, i.e. no masking)",
-    )
-    parser.add_argument("--enhance", action="store_true", help="Enable slide quality enhancement (default: disabled)")
-    parser.add_argument("--speed", action="store_true", help="Fast mode: no masking + no enhancement")
-    parser.add_argument("--quality", action="store_true", help="Quality mode: bg_sub webcam masking + enhancement")
-    parser.add_argument("--best", action="store_true", help="Apply the best verified configuration: bg_sub webcam masking + enhancement")
-    parser.add_argument("--mask-webcam", action="store_true", help="Enable webcam masking with the bg_sub strategy")
-    parser.add_argument("--quality-mode", choices=["fast", "heavy"], default="fast", help="Quality mode for enhancement (default: fast)")
-    parser.add_argument("--dedup-mode", choices=["fast", "heavy"], default="fast", help="Deduplication mode (default: fast)")
-    parser.add_argument("--llm-compress", action="store_true", help="Compress images (max 720p) before creating PDF so LLMs can read it easily")
+    parser.add_argument("--lite", action="store_true", help="Lite mode: disables enhancement, heavy dedup, and LLM compression for maximum speed")
     args = parser.parse_args()
 
-    webcam_strategy = args.webcam_strategy
-    enhance = args.enhance
-    quality_mode = args.quality_mode
-    dedup_mode = args.dedup_mode
-    llm_compress = args.llm_compress
+    # Default to heavy quality settings as per requirements
+    enhance = True
+    quality_mode = "heavy"
+    dedup_mode = "heavy"
+    llm_compress = True
 
-    if args.speed:
-        webcam_strategy = "none"
+    if args.lite:
         enhance = False
-    elif args.quality or args.best:
-        webcam_strategy = "bg_sub"
-        enhance = True
-    else:
-        if args.mask_webcam and webcam_strategy == "none":
-            webcam_strategy = "bg_sub"
+        quality_mode = "fast"
+        dedup_mode = "fast"
+        llm_compress = False
 
     timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
     output_dir = os.path.join("outputs", timestamp)
@@ -301,7 +236,6 @@ def main():
             extracted_path = extract_slides(
                 entry["url"],
                 pdf_path,
-                webcam_strategy=webcam_strategy,
                 enhance=enhance,
                 temp_dir=unique_temp,
                 dedup_mode=dedup_mode,
