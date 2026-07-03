@@ -89,6 +89,9 @@ def dhash(image, hash_size=8):
 
 
 def is_new_slide(img1_pil, img2_pil, mode="fast"):
+    if img1_pil.size != img2_pil.size:
+        img2_pil = img2_pil.resize(img1_pil.size)
+
     w, h = img1_pil.size
     crop_box = (0, 0, w, int(h * 0.88))
     img1 = np.array(img1_pil.crop(crop_box))
