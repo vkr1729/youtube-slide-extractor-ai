@@ -6,6 +6,8 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
+import uuid
 from datetime import datetime
 
 import cv2
@@ -323,12 +325,14 @@ def main():
         pdf_path = os.path.join(output_dir, pdf_name)
 
         try:
+            unique_temp = f"temp_processing_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
             extracted_path = extract_slides(
                 entry["url"],
                 pdf_path,
                 webcam_strategy=webcam_strategy,
                 bottom_strategy=bottom_strategy,
                 enhance=enhance,
+                temp_dir=unique_temp,
             )
             pdf_files.append(extracted_path)
         except Exception as e:
