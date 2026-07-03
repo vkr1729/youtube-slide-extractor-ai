@@ -11,6 +11,10 @@
 
 <br/>
 
+![Slide Extractor AI Web UI](assets/webui_preview.jpg)
+
+<br/>
+
 The **YouTube Slide Extractor** is a powerful pipeline that downloads YouTube videos or playlists, extracts frames, upscales image quality using AI Super-Resolution, perfectly deduplicates identical slides, and generates high-quality, text-searchable PDFs. 
 
 It is designed to be used both as a standalone CLI tool by humans, and natively as a **Skill** by AI pair programming agents (like Antigravity or Claude).
@@ -52,7 +56,24 @@ graph TD
 
 <br/>
 
-## 🚀 Usage (For Humans)
+## 🖥️ Web UI & One-Click Desktop Shortcut
+
+This repository features a stunning Next.js Web UI for easy, visual interactions and live extraction monitoring.
+
+If you are on Linux and want a **one-click desktop launch icon**, run the provided setup script from the repository root:
+
+```bash
+chmod +x install_desktop_shortcut.sh
+./install_desktop_shortcut.sh
+```
+
+This script will automatically drop a shortcut named `Slide Extractor AI` onto your Desktop. Whenever you double-click it, it will automatically start the background server and open the Web UI directly in your default browser!
+
+If you prefer to run the UI manually, you can navigate to `webui/` and run `npm run dev`.
+
+<br/>
+
+## 🚀 CLI Usage (For Humans)
 
 1. **Install uv** (if you don't have it):
    ```bash
