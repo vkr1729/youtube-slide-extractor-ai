@@ -1,16 +1,33 @@
 import glob
 import os
+import urllib.request
 
 import cv2
 import numpy as np
+
+_MODEL_URL = "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite"
+_MODEL_NAME = "blaze_face_short_range.tflite"
+
+
+def _model_path() -> str:
+    cache_dir = os.path.expanduser("~/.cache/youtube-slide-extractor")
+    os.makedirs(cache_dir, exist_ok=True)
+    path = os.path.join(cache_dir, _MODEL_NAME)
+    if not os.path.exists(path):
+        print(f"Downloading MediaPipe face model to {path}...")
+        urllib.request.urlretrieve(_MODEL_URL, path)
+    return path
 
 
 def find_webcam_mask(frames_dir: str, min_detection_confidence: float = 0.5) -> np.ndarray | None:
     """Detect persistent speaker/webcam region using MediaPipe face detection."""
     try:
-        import mediapipe as mp
-    except ImportError:
-        print("MediaPipe not installed; skipping.")
+        from mediapipe.tasks.python.vision.face_detector import FaceDetector, FaceDetectorOptions
+        from mediapipe.tasks.python.vision.core.vision_task_running_mode import VisionTaskRunningMode
+        from mediapipe.tasks.python.core.base_options import BaseOptions
+        from mediapipe import Image as MPImage, ImageFormat
+    except ImportError as e:
+        print(f"MediaPipe tasks API not available; skipping. ({e})")
         return None
 
     frame_files = sorted(glob.glob(os.path.join(frames_dir, "*.jpg")))
@@ -27,24 +44,30 @@ def find_webcam_mask(frames_dir: str, min_detection_confidence: float = 0.5) -> 
         return None
     h, w = first_frame.shape[:2]
 
-    mp_face = mp.solutions.face_detection
+    model_path = _model_path()
+    options = FaceDetectorOptions(
+        base_options=BaseOptions(model_asset_path=model_path),
+        running_mode=RunningMode.IMAGE,
+        min_detection_confidence=min_detection_confidence,
+    )
+    detector = FaceDetector.create_from_options(options)
+
     boxes = []
-    with mp_face.FaceDetection(min_detection_confidence=min_detection_confidence, model_selection=0) as detector:
-        for f in sampled_files:
-            img = cv2.imread(f)
-            if img is None:
-                continue
-            rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
-            results = detector.process(rgb)
-            if results and results.detections:
-                for det in results.detections:
-                    bbox = det.location_data.relative_bounding_box
-                    x = int(bbox.xmin * w)
-                    y = int(bbox.ymin * h)
-                    bw = int(bbox.width * w)
-                    bh = int(bbox.height * h)
-                    if det.score[0] >= min_detection_confidence and bw > 10 and bh > 10:
-                        boxes.append((x, y, bw, bh, float(det.score[0])))
+    for f in sampled_files:
+        img = cv2.imread(f)
+        if img is None:
+            continue
+        rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+        mp_image = MPImage(image_format=ImageFormat.SRGB, data=rgb)
+        results = detector.detect(mp_image)
+        if results and results.detections:
+            for det in results.detections:
+                bbox = det.bounding_box
+                x, y = bbox.origin_x, bbox.origin_y
+                bw, bh = bbox.width, bbox.height
+                score = det.categories[0].score if det.categories else 0.0
+                if score >= min_detection_confidence and bw > 10 and bh > 10:
+                    boxes.append((x, y, bw, bh, float(score)))
 
     if len(boxes) < 3:
         print("MediaPipe: too few face detections.")
