@@ -168,12 +168,18 @@ def get_local_bg_color(img_np: np.ndarray, mask_np: np.ndarray | None) -> np.nda
         mask_small = cv2.resize(mask_np, (200, 200))
 
     sample_pixels = []
+    mask_pixels = []
 
     # Border strips (top, left, right) are usually background
     border = 10  # pixels on the resized 200x200 image
     sample_pixels.append(small[:border, :, :].reshape(-1, 3))
     sample_pixels.append(small[:, :border, :].reshape(-1, 3))
     sample_pixels.append(small[:, -border:, :].reshape(-1, 3))
+
+    if mask_small is not None:
+        mask_pixels.append(mask_small[:border, :].reshape(-1, 1))
+        mask_pixels.append(mask_small[:, :border].reshape(-1, 1))
+        mask_pixels.append(mask_small[:, -border:].reshape(-1, 1))
 
     # For bottom bar masks, sample the strip just above the mask
     if mask_small is not None:
@@ -183,16 +189,13 @@ def get_local_bg_color(img_np: np.ndarray, mask_np: np.ndarray | None) -> np.nda
             above_bar = small[top_bar:bottom_rows[0], :, :]
             if above_bar.size > 0:
                 sample_pixels.append(above_bar.reshape(-1, 3))
+                mask_pixels.append(mask_small[top_bar:bottom_rows[0], :].reshape(-1, 1))
 
     pixels = np.vstack(sample_pixels) if sample_pixels else small.reshape(-1, 3)
 
     if mask_small is not None:
         # Use only unmasked border pixels (mask is 2D)
-        mask_stacked = np.vstack([
-            mask_small[:border, :].reshape(-1, 1),
-            mask_small[:, :border].reshape(-1, 1),
-            mask_small[:, -border:].reshape(-1, 1),
-        ])
+        mask_stacked = np.vstack(mask_pixels)
         pixels = pixels[mask_stacked[:, 0] == 0]
 
     return _dominant_bg_color(pixels)
@@ -203,7 +206,17 @@ def apply_mask(img_pil, mask_np, bg_color):
         return img_pil
 
     img_np = np.array(img_pil)
-    img_np[mask_np == 255] = bg_color
+    h, w = img_np.shape[:2]
+    for col in range(w):
+        masked_indices = np.where(mask_np[:, col] == 255)[0]
+        if len(masked_indices) == 0:
+            continue
+        top_mask = masked_indices[0]
+        if top_mask > 0:
+            fill_color = img_np[top_mask - 1, col]
+        else:
+            fill_color = bg_color
+        img_np[masked_indices, col] = fill_color
     return Image.fromarray(img_np)
 
 
@@ -212,7 +225,7 @@ def extract_slides(
     output_pdf_path,
     webcam_strategy="none",
     bottom_strategy="none",
-    enhance=True,
+    enhance=False,
     temp_dir="temp_processing",
 ):
     if os.path.exists(temp_dir):
@@ -342,7 +355,7 @@ def main():
         default="none",
         help="Bottom bar detection strategy (default: none, i.e. no masking)",
     )
-    parser.add_argument("--no-enhance", action="store_true", help="Disable slide quality enhancement (default: enabled)")
+    parser.add_argument("--enhance", action="store_true", help="Enable slide quality enhancement (default: disabled)")
     parser.add_argument("--speed", action="store_true", help="Fast mode: frequency webcam + fixed bottom + no enhancement")
     parser.add_argument("--quality", action="store_true", help="Quality mode: ensemble webcam + temporal bottom + enhancement")
     parser.add_argument("--best", action="store_true", help="Apply the best verified configuration: ensemble webcam + temporal bottom + enhancement")
@@ -352,7 +365,7 @@ def main():
 
     webcam_strategy = args.webcam_strategy
     bottom_strategy = args.bottom_strategy
-    enhance = not args.no_enhance
+    enhance = args.enhance
 
     if args.speed:
         webcam_strategy = "frequency"
