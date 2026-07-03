@@ -3,12 +3,20 @@ import math
 import os
 import cv2
 import numpy as np
-import mediapipe as mp
+import urllib.request
+
+def get_face_cascade():
+    cascade_path = os.path.join(os.path.dirname(__file__), "haarcascade_frontalface_default.xml")
+    if not os.path.exists(cascade_path):
+        print("Downloading Haar Cascade for face anchoring...")
+        url = "https://raw.githubusercontent.com/opencv/opencv/master/data/haarcascades/haarcascade_frontalface_default.xml"
+        urllib.request.urlretrieve(url, cascade_path)
+    return cv2.CascadeClassifier(cascade_path)
 
 def find_webcam_mask(frames_dir: str) -> np.ndarray | None:
     """Face-anchored Background Subtraction webcam detection.
     
-    Uses MediaPipe to confidently find a face. Then uses median background 
+    Uses OpenCV Haar Cascades to confidently find a face. Then uses median background 
     subtraction to find the EXACT geometric borders of the PIP window surrounding 
     that face. This prevents massive false-positive rectangles on slides with animations.
     """
@@ -29,26 +37,24 @@ def find_webcam_mask(frames_dir: str) -> np.ndarray | None:
         
     gray_frames = [cv2.cvtColor(f, cv2.COLOR_BGR2GRAY) for f in frames]
 
-    # --- 1. Find Face using MediaPipe ---
-    mp_face_detection = mp.solutions.face_detection
+    # --- 1. Find Face using OpenCV Haar Cascade ---
+    face_cascade = get_face_cascade()
     face_centers = []
     
-    with mp_face_detection.FaceDetection(min_detection_confidence=0.5) as face_detection:
-        # Check evenly spaced frames to find a face
-        for frame in frames[::max(1, len(frames)//5)]:
-            results = face_detection.process(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
-            if results.detections:
-                h, w = frame.shape[:2]
-                for detection in results.detections:
-                    bboxC = detection.location_data.relative_bounding_box
-                    fx = int((bboxC.xmin + bboxC.width / 2) * w)
-                    fy = int((bboxC.ymin + bboxC.height / 2) * h)
-                    
-                    # Only consider faces in the corners/edges (PIP windows)
-                    if (fx < w*0.4 or fx > w*0.6) and (fy < h*0.4 or fy > h*0.6):
-                        face_centers.append((fx, fy))
-                if face_centers:
-                    break # Found a valid corner face, stop searching
+    # Check evenly spaced frames to find a face
+    for gray in gray_frames[::max(1, len(gray_frames)//5)]:
+        faces = face_cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(30, 30))
+        for (x, y, w, h) in faces:
+            fx = x + w // 2
+            fy = y + h // 2
+            img_h, img_w = gray.shape
+            
+            # Only consider faces in the corners/edges (PIP windows)
+            if (fx < img_w*0.4 or fx > img_w*0.6) and (fy < img_h*0.4 or fy > img_h*0.6):
+                face_centers.append((fx, fy))
+                
+        if face_centers:
+            break # Found a valid corner face, stop searching
                 
     if not face_centers:
         print("BgSub: No corner face detected. Assuming no webcam PIP.")
