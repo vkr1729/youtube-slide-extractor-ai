@@ -154,13 +154,47 @@ def _dominant_bg_color(pixels: np.ndarray) -> np.ndarray:
 
 
 def get_local_bg_color(img_np: np.ndarray, mask_np: np.ndarray | None) -> np.ndarray:
-    """Compute background color from the unmasked region of a single frame."""
+    """Compute background color from border / clean areas of a single frame.
+
+    Instead of sampling the whole unmasked region (which can be dominated by
+    slide content/text), sample the frame borders and the strip just above the
+    bottom bar mask. These areas are most likely to contain the true slide
+    background.
+    """
+    h, w = img_np.shape[:2]
     small = cv2.resize(img_np, (200, 200))
+    mask_small = None
     if mask_np is not None:
         mask_small = cv2.resize(mask_np, (200, 200))
-        pixels = small[mask_small == 0]
-    else:
-        pixels = small.reshape(-1, 3)
+
+    sample_pixels = []
+
+    # Border strips (top, left, right) are usually background
+    border = 10  # pixels on the resized 200x200 image
+    sample_pixels.append(small[:border, :, :].reshape(-1, 3))
+    sample_pixels.append(small[:, :border, :].reshape(-1, 3))
+    sample_pixels.append(small[:, -border:, :].reshape(-1, 3))
+
+    # For bottom bar masks, sample the strip just above the mask
+    if mask_small is not None:
+        bottom_rows = np.where(mask_small[:, :].max(axis=1) == 255)[0]
+        if len(bottom_rows) > 0:
+            top_bar = max(0, bottom_rows[0] - 10)
+            above_bar = small[top_bar:bottom_rows[0], :, :]
+            if above_bar.size > 0:
+                sample_pixels.append(above_bar.reshape(-1, 3))
+
+    pixels = np.vstack(sample_pixels) if sample_pixels else small.reshape(-1, 3)
+
+    if mask_small is not None:
+        # Use only unmasked border pixels
+        mask_stacked = np.vstack([
+            mask_small[:border, :, :].reshape(-1, 1),
+            mask_small[:, :border, :].reshape(-1, 1),
+            mask_small[:, -border:, :].reshape(-1, 1),
+        ])
+        pixels = pixels[mask_stacked[:, 0] == 0]
+
     return _dominant_bg_color(pixels)
 
 
