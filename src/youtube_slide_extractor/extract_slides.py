@@ -206,18 +206,8 @@ def apply_mask(img_pil, mask_np, bg_color):
         return img_pil
 
     img_np = np.array(img_pil)
-    h, w = img_np.shape[:2]
-    for col in range(w):
-        masked_indices = np.where(mask_np[:, col] == 255)[0]
-        if len(masked_indices) == 0:
-            continue
-        top_mask = masked_indices[0]
-        if top_mask > 0:
-            fill_color = img_np[top_mask - 1, col]
-        else:
-            fill_color = bg_color
-        img_np[masked_indices, col] = fill_color
-    return Image.fromarray(img_np)
+    inpainted = cv2.inpaint(img_np, mask_np, inpaintRadius=3, flags=cv2.INPAINT_TELEA)
+    return Image.fromarray(inpainted)
 
 
 def extract_slides(
