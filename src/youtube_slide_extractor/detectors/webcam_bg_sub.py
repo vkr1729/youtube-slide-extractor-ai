@@ -90,9 +90,15 @@ def find_webcam_mask(frames_dir: str) -> np.ndarray | None:
         
         # Check if the face center is INSIDE this contour's bounding box
         if x <= fx <= x + bw and y <= fy <= y + bh:
-            # We found the exact PIP window surrounding the face!
             hull = cv2.convexHull(cnt)
             hull_area = cv2.contourArea(hull)
+            
+            # A PIP window should not take up more than 15% of the screen.
+            # If the contour is massive (e.g. a slide transition), ignore it!
+            if hull_area > (w * h * 0.15):
+                continue
+                
+            # We found the exact PIP window surrounding the face!
             (cx, cy), radius = cv2.minEnclosingCircle(cnt)
             circle_area = math.pi * (radius ** 2)
             
