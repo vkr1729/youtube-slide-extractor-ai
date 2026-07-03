@@ -11,7 +11,7 @@
 
 <br/>
 
-![Slide Extractor AI Web UI](assets/webui_preview.jpg)
+![Slide Extractor AI Web UI](assets/webui_Actual.png)
 
 <br/>
 
