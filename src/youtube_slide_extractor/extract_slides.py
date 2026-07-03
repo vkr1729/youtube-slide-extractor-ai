@@ -187,11 +187,11 @@ def get_local_bg_color(img_np: np.ndarray, mask_np: np.ndarray | None) -> np.nda
     pixels = np.vstack(sample_pixels) if sample_pixels else small.reshape(-1, 3)
 
     if mask_small is not None:
-        # Use only unmasked border pixels
+        # Use only unmasked border pixels (mask is 2D)
         mask_stacked = np.vstack([
-            mask_small[:border, :, :].reshape(-1, 1),
-            mask_small[:, :border, :].reshape(-1, 1),
-            mask_small[:, -border:, :].reshape(-1, 1),
+            mask_small[:border, :].reshape(-1, 1),
+            mask_small[:, :border].reshape(-1, 1),
+            mask_small[:, -border:].reshape(-1, 1),
         ])
         pixels = pixels[mask_stacked[:, 0] == 0]
 
