@@ -23,6 +23,7 @@ from .detectors import (
     frequency_webcam,
     mediapipe_webcam,
     temporal_bottom,
+    bg_sub_webcam,
 )
 from .enhancement import enhance_slide
 
@@ -31,6 +32,7 @@ WEBCAM_STRATEGIES = {
     "dnn": dnn_face_webcam,
     "mediapipe": mediapipe_webcam,
     "ensemble": ensemble_webcam,
+    "bg_sub": bg_sub_webcam,
     "none": lambda _: None,
 }
 
@@ -389,12 +391,12 @@ def main():
         bottom_strategy = "fixed"
         enhance = False
     elif args.quality or args.best:
-        webcam_strategy = "ensemble"
+        webcam_strategy = "bg_sub"
         bottom_strategy = "temporal"
         enhance = True
     else:
         if args.mask_webcam and webcam_strategy == "none":
-            webcam_strategy = "ensemble"
+            webcam_strategy = "bg_sub"
         if args.mask_bottom_bar and bottom_strategy == "none":
             bottom_strategy = "temporal"
 
